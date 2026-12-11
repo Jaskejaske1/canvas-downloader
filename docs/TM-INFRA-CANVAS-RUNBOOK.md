@@ -14,9 +14,9 @@ canvas-downloader
 canvas-mirror
 ```
 
-The mirror is the acquisition layer. Downstream tooling may read it, but only `canvas-downloader` should update it.
+The mirror is the acquisition layer. `_tooling` orchestrates staged downloader acquisition and transactional mirror replacement. Do not write directly into the production mirror with ad-hoc downloader commands.
 
-OneDrive publishing and course-specific semantic mapping are separate later stages.
+OneDrive semantic materialization and specialist ingestion are downstream stages; the shared `_context/architecture/COURSE_LIBRARY_WORKFLOW.md` contract governs them.
 
 ## Local layout
 
@@ -32,6 +32,7 @@ C:\Users\Jaske\source\repos\EA-ICT\
     ├── PHP & MySQL (YT0708 _ 2026)\
     ├── Python (YT0895 _ 2026)\
     ├── Virtualisation (YT0747 _ 2026)\
+    ├── Practice Enterprise ICT - advanced_ Theory (YT6101 _ 2026)\
     └── raw\
 ```
 
@@ -84,9 +85,9 @@ NASM 3.02
 Build and test:
 
 ```powershell
-cargo fmt
-cargo test
-cargo build --release
+cargo fmt --check
+cargo test --locked
+cargo build --release --locked
 ```
 
 Copy the release binary into the operational location:
@@ -96,47 +97,46 @@ New-Item -ItemType Directory -Force ".\bin" | Out-Null
 Copy-Item ".\target\release\canvas-downloader.exe" ".\bin\canvas-downloader.exe" -Force
 ```
 
-## Term and courses
+## Current course selection and normal operation
 
-Current Canvas term:
+The canonical acquisition list is `pingu-devs/_tooling/config/course-library.json`. As of 2026-12-11, five courses are enabled:
 
-```text
-294
-```
+- Network Architecture (YT0745 | 2026)
+- PHP & MySQL (YT0708 | 2026)
+- Python (YT0895 | 2026)
+- Virtualisation (YT0747 | 2026)
+- Practice Enterprise ICT - advanced: Theory (YT6101 | 2026)
 
-Courses included in the regular Canvas mirror flow:
+PE Advanced belongs to term 292, while the older four-course configuration used term 294. Do not apply a single term filter to the full list. Hacking Explained remains outside this flow.
 
-```text
-Network Architecture (YT0745 | 2026)
-PHP & MySQL (YT0708 | 2026)
-Python (YT0895 | 2026)
-Virtualisation (YT0747 | 2026)
-```
-
-Hacking Explained is not part of this regular Canvas flow.
-
-## Mirror update command
+Normal operator commands:
 
 ```powershell
-$Mirror = "C:\Users\Jaske\source\repos\EA-ICT\canvas-mirror"
-$Downloader = "C:\Users\Jaske\source\repos\EA-ICT\canvas-downloader\bin\canvas-downloader.exe"
-
-& $Downloader `
-    --config "$Mirror\canvas-downloader.toml" `
-    -d "$Mirror" `
-    -t 294 `
-    -c `
-        "Network Architecture (YT0745 | 2026)" `
-        "PHP & MySQL (YT0708 | 2026)" `
-        "Python (YT0895 | 2026)" `
-        "Virtualisation (YT0747 | 2026)" `
-    --no-submissions `
-    -n
+Update-EAWorkspace
+Import-Module (Join-Path $env:EA_ICT_REPOS_ROOT '_tooling\powershell\EA.ICT.psd1') -Force
+Sync-EACourseLibrary
+Test-EACourseLibrary
 ```
 
-`-n` allows existing mirror files to be replaced when Canvas reports a newer version.
+The tooling resolves the existing Canvas config and operational binary, downloads each configured exact course name into a temporary staging tree with `--no-submissions`, detects `--yes` support, validates and replaces the mirror, then applies ownership-safe semantic changes. For a live read-only library comparison use `Test-EACourseLibrary -RefreshCanvas`. This still performs real downloads into a temporary shadow, not into the production mirror. Keep Canvas tokens and raw student metadata out of Git.
 
-Before confirming the download, verify that only the four expected courses are listed.
+## 2026-12-11 — CLI safeguards release acceptance
+
+- Fork version remains 0.4.2; tested source commit `9cceab1775d54130585ba302f5ee8a2d677afa27`, merged by [PR #1](https://github.com/Jaskejaske1/canvas-downloader/pull/1) into `master` at `f1663bd85c525a21fff4b3f69026fa3546a7d7d4`.
+- [CI run 48743394808](https://github.com/Jaskejaske1/canvas-downloader/actions/runs/48743394808) passed.
+- Operator Windows build: Cargo 1.99.0, locked dependencies, nine unit tests passed, release build successful.
+- Negative live tests: unknown course, partial course selection and stdin EOF each returned exit 1 with the expected diagnostic. EOF is tested on a nonempty binary download queue; metadata may already have been written in staging.
+- Live candidate shadow: five courses, no confirmation prompt, 197 mapped, 191 unchanged, six protected local edits with unchanged provider bytes.
+- Operational binary installed from the exact tested candidate. Previous SHA-256: `9980192F3CF00605D0570ED6C033F68D389D366C972C91051610F19E86FC431F`. Installed SHA-256: `A9F1A1354A9B116D523587292CE69E894E1DE91FF7D9359DD88F96A81D4A468D`.
+- Normal production `Sync-EACourseLibrary` (without explicit downloader override) refreshed all five courses without a prompt, verification PASS; immediate TEST returned 191 unchanged and six protected edits, no new outputs or reported conflicts. Tooling commit `4255891801dc3572cbcd00d70af26e06e14cfa5f`.
+- Evidence: operator terminal output; binary hashes reported by local Get-FileHash, not independently reproduced on the agent host. Other workstation deployment is not confirmed. Temporary build worktree and rollback-copy cleanup is pending operator confirmation.
+
+For another workstation, fetch the merged source, build and test with `--locked` in isolation, record that workstation's actual binary SHA-256, back up its existing executable, deploy the tested executable and verify the normal workflow. Do not require independently compiled binaries to match the first machine's hash.
+
+## Reliability backlog
+
+- Propagate asynchronous task failures to a nonzero process exit status: `src/macros.rs` currently logs errors from spawned operations without necessarily returning failure to main. Audit expected optional/permission-denied endpoints before changing behavior; test real failures and partial acquisition without risking production mirror state.
+- Evaluate stable course-ID selection separately from exact name/code selection. No course-ID CLI support was added by PR #1.
 
 ## Syllabus attachment behavior
 
@@ -164,9 +164,9 @@ This preserves the canonical Canvas filename instead of saving preview URLs as f
 
 Repeated references to the same Canvas file are de-duplicated before they enter the download queue.
 
-## Python validation
+## Historical Python validation
 
-The Python syllabus currently exposes 11 Canvas assets:
+The original syllabus-attachment test exposed 11 Canvas assets (historical fixture; not the current inventory):
 
 ```text
 Banner-1.PNG
@@ -215,16 +215,6 @@ Do not manually reorganize these files inside the mirror.
 
 Course-specific cleanup, semantic classification, filename normalization, and OneDrive publication happen downstream.
 
-## Next stage
+## Downstream ownership
 
-After acquisition is validated, continue with:
-
-```text
-canvas-mirror
-  ↓
-course-specific mapping
-  ↓
-OneDrive
-```
-
-The current mapping work should be based only on files that are confirmed to exist in the mirror.
+Use the existing `_tooling` semantic library and specialist ingestion contracts. Do not maintain a second course source inventory in this runbook.
