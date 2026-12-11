@@ -111,6 +111,9 @@ struct CommandLineOptions {
     )]
     ignore_file: PathBuf,
 
+    #[arg(short = 'y', long, help = "Skip confirmation prompt (for unattended scripts)")]
+    yes: bool,
+
     #[arg(long, help = "Preview downloads without executing")]
     dry_run: bool,
 
@@ -163,6 +166,20 @@ fn find_config_file(config_path: Option<PathBuf>) -> Result<PathBuf> {
         "Config file not found. Please create {}.toml in the current directory, or config.toml in your config directory, or use --config to specify a path.",
         env!("CARGO_PKG_NAME")
     )
+}
+
+/// Identify requested course names/codes that were not found in the selected term.
+/// A partial match is not a successful acquisition.
+fn unmatched_course_names(requested: &[String], selected: &[&canvas::Course]) -> Vec<String> {
+    requested
+        .iter()
+        .filter(|wanted| {
+            !selected
+                .iter()
+                .any(|course| &course.name == *wanted || &course.course_code == *wanted)
+        })
+        .cloned()
+        .collect()
 }
 
 #[tokio::main]
@@ -347,7 +364,15 @@ async fn main() -> Result<()> {
         }
         println!("Please try the following instead:");
         print_all_courses_by_term(&courses);
-        return Ok(());
+        anyhow::bail!("No Canvas courses matched the supplied filters");
+    }
+
+    // Never silently download only a subset of explicitly requested courses.
+    if let Some(ref requested) = args.course_names {
+        let missing = unmatched_course_names(requested, &courses_to_download);
+        if !missing.is_empty() {
+            anyhow::bail!("Requested Canvas course names/codes not found: {}", missing.join(", "));
+        }
     }
 
     println!("Courses found:");
@@ -541,19 +566,21 @@ async fn main() -> Result<()> {
             format_bytes(total_size)
         );
 
-        // Ask for confirmation
-        print!("Proceed with download? [y]/n: ");
-        std::io::Write::flush(&mut std::io::stdout()).expect("Failed to flush stdout");
+        // Interactive by default; --yes makes unattended runs explicit.
+        if !args.yes {
+            print!("Proceed with download? [y]/n: ");
+            std::io::Write::flush(&mut std::io::stdout())?;
 
-        let mut input = String::new();
-        std::io::stdin()
-            .read_line(&mut input)
-            .expect("Failed to read user input");
+            let mut input = String::new();
+            if std::io::stdin().read_line(&mut input)? == 0 {
+                anyhow::bail!("No confirmation input; use --yes for unattended downloads");
+            }
 
-        let input = input.trim().to_lowercase();
-        if !input.is_empty() && input != "y" && input != "yes" {
-            println!("Download cancelled.");
-            return Ok(());
+            let input = input.trim().to_lowercase();
+            if !input.is_empty() && input != "y" && input != "yes" {
+                println!("Download cancelled.");
+                return Ok(());
+            }
         }
 
         println!();
@@ -634,4 +661,50 @@ async fn process_data(
         options.clone()
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn course(name: &str, code: &str, term: u64) -> canvas::Course {
+        serde_json::from_value(serde_json::json!({
+            "id": 53423,
+            "name": name,
+            "course_code": code,
+            "enrollment_term_id": term
+        }))
+        .expect("sample Canvas course must deserialize")
+    }
+
+    #[test]
+    fn cli_accepts_noninteractive_yes() {
+        let options = CommandLineOptions::try_parse_from([
+            "canvas-downloader",
+            "--yes",
+            "-c",
+            "Practice Enterprise ICT - advanced: Theory (YT6101 | 2026)",
+        ])
+        .expect("--yes must be a supported CLI flag");
+        assert!(options.yes);
+    }
+
+    #[test]
+    fn selection_requires_every_requested_course() {
+        let first = course("PE Advanced", "YT6101", 292);
+        let selected = vec![&first];
+        let requested = vec!["YT6101".to_string(), "Unknown Course".to_string()];
+        assert_eq!(
+            unmatched_course_names(&requested, &selected),
+            vec!["Unknown Course".to_string()]
+        );
+    }
+
+    #[test]
+    fn selection_accepts_names_or_codes() {
+        let first = course("PE Advanced", "YT6101", 292);
+        let selected = vec![&first];
+        let requested = vec!["PE Advanced".to_string(), "YT6101".to_string()];
+        assert!(unmatched_course_names(&requested, &selected).is_empty());
+    }
 }

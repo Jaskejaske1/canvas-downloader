@@ -104,8 +104,10 @@ canvas-downloader -t 115 -c CS1101S
 ```
 
 The tool shows the files that will be downloaded and their sizes before asking for confirmation.
+Use `-y` / `--yes` for explicitly unattended downloads (for example, in the EA-ICT Canvas mirror pipeline).
 
 Course name matching is exact. Use the course code or course name exactly as shown by the discovery output.
+If no course or only some requested courses match, the command now fails with a nonzero exit code instead of silently reporting success.
 
 ## What Gets Downloaded
 
@@ -224,6 +226,7 @@ Options:
   -t, --term-ids <ID>...             Term IDs to download
   -c, --course-names <NAME>...       Course names or codes to download - exact match
   -i, --ignore-file <FILE>           Path to ignore patterns file [default: .canvasignore]
+  -y, --yes                          Skip confirmation prompt (for unattended scripts)
       --dry-run                      Preview downloads without executing
       --no-raw                       Do not save raw JSON responses
       --no-submissions               Do not download assignment submission files
