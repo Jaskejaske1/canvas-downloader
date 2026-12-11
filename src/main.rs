@@ -111,7 +111,11 @@ struct CommandLineOptions {
     )]
     ignore_file: PathBuf,
 
-    #[arg(short = 'y', long, help = "Skip confirmation prompt (for unattended scripts)")]
+    #[arg(
+        short = 'y',
+        long,
+        help = "Skip confirmation prompt (for unattended scripts)"
+    )]
     yes: bool,
 
     #[arg(long, help = "Preview downloads without executing")]
@@ -371,7 +375,10 @@ async fn main() -> Result<()> {
     if let Some(ref requested) = args.course_names {
         let missing = unmatched_course_names(requested, &courses_to_download);
         if !missing.is_empty() {
-            anyhow::bail!("Requested Canvas course names/codes not found: {}", missing.join(", "));
+            anyhow::bail!(
+                "Requested Canvas course names/codes not found: {}",
+                missing.join(", ")
+            );
         }
     }
 
