@@ -7,7 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `-y` / `--yes` explicitly enables unattended downloads, including EA-ICT Canvas mirror automation.
+- Unit tests cover the CLI flag and all-or-nothing explicit course selection.
+
 ### Fixed
+
+- Unmatched course filters now return a nonzero exit status, instead of an apparently successful empty download.
+- When multiple course names/codes are requested, every requested entry must resolve; partial matches fail before downloading.
+- Missing confirmation input no longer implicitly approves a download; unattended scripts should pass `--yes`.
+
 
 - Paginated Canvas response bodies are consumed immediately, avoiding timeouts caused by retaining earlier unconsumed responses while later pages load.
 - Module items retain `SubHeader` placement across API page boundaries.
