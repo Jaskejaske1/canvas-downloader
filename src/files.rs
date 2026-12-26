@@ -14,7 +14,7 @@ use unicode_normalization::UnicodeNormalization;
 use crate::api::get_canvas_api;
 use crate::api::get_pages;
 use crate::canvas::{File, FileResult, FolderResult, ProcessOptions};
-use crate::utils::{create_folder_if_not_exist_or_ignored, ignored};
+use crate::utils::{create_folder_if_not_exist_or_ignored, ignored, sanitize_provider_name};
 
 pub async fn atomic_download_file(file: File, options: Arc<ProcessOptions>) -> Result<()> {
     // Create tmp file from hash
@@ -126,7 +126,7 @@ pub async fn process_folders(
             Ok(FolderResult::Ok(folders)) => {
                 for folder in folders {
                     // println!("  * {} - {}", folder.id, folder.name);
-                    let sanitized_folder_name = sanitize_filename::sanitize(folder.name);
+                    let sanitized_folder_name = sanitize_provider_name(folder.name);
                     // if the folder has no parent, it is the root folder of a course
                     // so we avoid the extra directory nesting by not appending the root folder name
                     let folder_path = if folder.parent_folder_id.is_some() {
@@ -248,7 +248,7 @@ pub fn filter_files(options: &ProcessOptions, path: &Path, files: Vec<File>) -> 
     files
         .into_iter()
         .map(|mut f| {
-            let sanitized = sanitize_filename::sanitize(&f.display_name);
+            let sanitized = sanitize_provider_name(&f.display_name);
             let nfc_name: String = sanitized.nfc().collect();
             let mut filepath = path.join(&nfc_name);
             // Canvas may hand back the same filename in different Unicode
@@ -300,7 +300,7 @@ pub async fn process_file_id(
     let file_result = file_resp.json::<File>().await;
     match file_result {
         Ok(mut file) => {
-            let sanitized_filename = sanitize_filename::sanitize(&file.display_name);
+            let sanitized_filename = sanitize_provider_name(&file.display_name);
             let file_path = path.join(sanitized_filename);
             file.filepath = file_path;
             Ok(file)
@@ -360,7 +360,7 @@ pub async fn prepare_link_for_download(
         })
         .unwrap_or_else(|| Local::now().to_rfc3339());
 
-    let sanitized_filename = sanitize_filename::sanitize(&filename);
+    let sanitized_filename = sanitize_provider_name(&filename);
     let file = File {
         id: 0,
         folder_id: None,

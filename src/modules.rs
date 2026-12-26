@@ -13,10 +13,11 @@ use crate::files::{filter_files, process_file_id};
 use crate::pages::process_page_body;
 use crate::utils::{
     append_json_array_page, create_folder_if_not_exist_or_ignored, get_raw_json_path,
+    sanitize_provider_name,
 };
 
 fn write_url_shortcut(section_path: &Path, title: &str, url: &str) {
-    let url_file = section_path.join(format!("{}.url", sanitize_filename::sanitize(title)));
+    let url_file = section_path.join(format!("{}.url", sanitize_provider_name(title)));
     if let Ok(mut file) = std::fs::File::create(&url_file) {
         let _ = writeln!(file, "[InternetShortcut]");
         let _ = writeln!(file, "URL={}", url);
@@ -73,7 +74,7 @@ pub async fn process_modules(
     }
 
     for module in modules {
-        let module_path = modules_path.join(sanitize_filename::sanitize(&module.name));
+        let module_path = modules_path.join(sanitize_provider_name(&module.name));
         if !create_folder_if_not_exist_or_ignored(&module_path, &options)? {
             continue;
         }
@@ -174,7 +175,7 @@ async fn process_module_items(
                     continue;
                 };
                 if let Some(full_page_url) = item.url {
-                    let item_path = section_path.join(sanitize_filename::sanitize(&item.title));
+                    let item_path = section_path.join(sanitize_provider_name(&item.title));
                     if !create_folder_if_not_exist_or_ignored(&item_path, &options)? {
                         continue;
                     }
@@ -222,7 +223,7 @@ async fn process_module_items(
                 }
             }
             "SubHeader" => {
-                let subheader_path = path.join(sanitize_filename::sanitize(&item.title));
+                let subheader_path = path.join(sanitize_provider_name(&item.title));
                 if !create_folder_if_not_exist_or_ignored(&subheader_path, &options)? {
                     current_section = None;
                     continue;

@@ -9,7 +9,8 @@ use crate::api::{get_canvas_api, get_pages};
 use crate::canvas::{PageBody, PageResult, ProcessOptions};
 use crate::html::process_html_links;
 use crate::utils::{
-    append_json_array_page, create_folder_if_not_exist_or_ignored, get_raw_json_path, prettify_json,
+    append_json_array_page, create_folder_if_not_exist_or_ignored, get_raw_json_path,
+    prettify_json, sanitize_provider_name,
 };
 
 pub async fn process_pages(
@@ -93,7 +94,7 @@ pub async fn process_page_body(
 ) -> Result<()> {
     let page_resp = get_canvas_api(url.clone(), &options).await?;
 
-    let title = sanitize_filename::sanitize(&title);
+    let title = sanitize_provider_name(&title);
     let page_resp_text = page_resp.text().await?;
 
     if let Some(page_file_path) = get_raw_json_path(
