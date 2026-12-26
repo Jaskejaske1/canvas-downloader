@@ -10,7 +10,7 @@ use select::predicate::Name;
 
 use crate::canvas::{File, ProcessOptions};
 use crate::files::{filter_files, prepare_link_for_download, process_file_id};
-use crate::utils::create_folder_if_not_exist_or_ignored;
+use crate::utils::{create_folder_if_not_exist_or_ignored, sanitize_provider_name};
 
 /// process_html_links processes HTML content to find links and add them to the download queue.
 /// will create a folder of the given folder_name under path if there are any files to download.
@@ -18,7 +18,7 @@ pub async fn process_html_links(
     (html, path, folder_name): (String, PathBuf, String),
     options: Arc<ProcessOptions>,
 ) -> Result<()> {
-    let destination_path = path.join(sanitize_filename::sanitize(&folder_name));
+    let destination_path = path.join(sanitize_provider_name(&folder_name));
 
     // Canvas course files can appear as normal links or as image preview URLs.
     // Resolve both through the File API so we get the canonical filename,

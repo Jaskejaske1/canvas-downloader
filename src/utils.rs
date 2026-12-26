@@ -17,6 +17,19 @@ pub fn sanitize_path_component(name: &str) -> String {
     )
 }
 
+/// Preserve the established Windows provider naming on every platform.
+/// Unlike course roots, historical item names use an empty replacement.
+pub fn sanitize_provider_name<S: AsRef<str>>(name: S) -> String {
+    sanitize_filename::sanitize_with_options(
+        name,
+        sanitize_filename::Options {
+            windows: true,
+            replacement: "",
+            ..Default::default()
+        },
+    )
+}
+
 pub fn print_all_courses_by_term(courses: &[Course]) {
     let mut grouped_courses: HashMap<u64, Vec<(&str, &str)>> = HashMap::new();
 
@@ -193,7 +206,7 @@ pub fn format_bytes(bytes: u64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{append_json_array_page, sanitize_path_component};
+    use super::{append_json_array_page, sanitize_path_component, sanitize_provider_name};
 
     #[test]
     fn path_components_are_sanitized_consistently_across_platforms() {
@@ -203,6 +216,37 @@ mod tests {
         );
         assert_eq!(sanitize_path_component("CON"), "_");
         assert_eq!(sanitize_path_component("Course. "), "Course_");
+    }
+
+    #[test]
+    fn provider_names_preserve_existing_windows_convention() {
+        let cases = [
+            ("Labo test...", "Labo test"),
+            (
+                "Course evaluations are open.  De studentenevaluatie voor PHP & MySQL (YT0708 | 2026) is vanaf nu geopend.",
+                "Course evaluations are open.  De studentenevaluatie voor PHP & MySQL (YT0708  2026) is vanaf nu geopend",
+            ),
+            ("Next week lab exam Python ", "Next week lab exam Python"),
+            (
+                "Evaluation and evaluation criteria ",
+                "Evaluation and evaluation criteria",
+            ),
+            ("Learning goals ", "Learning goals"),
+            ("Course Name: Course/Name 2", "Course Name CourseName 2"),
+            ("AIAS Niveau 1-1.png", "AIAS Niveau 1-1.png"),
+        ];
+        for (input, expected) in cases {
+            assert_eq!(sanitize_provider_name(input), expected, "{input:?}");
+            #[cfg(windows)]
+            assert_eq!(
+                sanitize_provider_name(input),
+                sanitize_filename::sanitize(input)
+            );
+        }
+        assert_eq!(
+            sanitize_path_component("Course Name: Course/Name 2"),
+            "Course Name_ Course_Name 2"
+        );
     }
 
     #[test]

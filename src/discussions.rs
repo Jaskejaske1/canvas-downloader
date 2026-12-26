@@ -12,6 +12,7 @@ use crate::files::filter_files;
 use crate::html::process_html_links;
 use crate::utils::{
     append_json_array_page, create_folder_if_not_exist_or_ignored, get_raw_json_path, prettify_json,
+    sanitize_provider_name,
 };
 
 pub async fn process_discussions(
@@ -62,7 +63,7 @@ pub async fn process_discussions(
                     if let Some(ref folder_path) = discussions_folder_path {
                         // download attachments (TODO: not sure if this is needed)
                         let discussion_folder_path =
-                            folder_path.join(sanitize_filename::sanitize(&discussion.title));
+                            folder_path.join(sanitize_provider_name(&discussion.title));
 
                         let files: Vec<File> = discussion
                             .attachments
@@ -262,7 +263,7 @@ async fn process_discussion_view(
     let resp = get_canvas_api(url.clone(), &options).await?;
     let discussion_view_body = resp.text().await?;
 
-    let discussion_name = sanitize_filename::sanitize(&discussion.title);
+    let discussion_name = sanitize_provider_name(&discussion.title);
     if let Some(discussion_view_json) = get_raw_json_path(
         &path,
         &format!("{discussion_name}.json"),
