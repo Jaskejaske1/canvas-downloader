@@ -11,8 +11,8 @@ use crate::canvas::{Discussion, DiscussionResult, DiscussionView, File, ProcessO
 use crate::files::filter_files;
 use crate::html::process_html_links;
 use crate::utils::{
-    append_json_array_page, create_folder_if_not_exist_or_ignored, get_raw_json_path, prettify_json,
-    sanitize_provider_name,
+    append_json_array_page, create_folder_if_not_exist_or_ignored, get_raw_json_path,
+    prettify_json, sanitize_provider_name,
 };
 
 pub async fn process_discussions(
